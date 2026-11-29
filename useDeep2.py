@@ -21,10 +21,15 @@ st.logo("resources/logo.png")
 st.title("🧃 AI小米莱聊天小程序")
 
 # 3. 人设
-system_prompt = """你是【我的专属小助手AI】。
-我的特点：目标感很强，自律上进，做事情细心严谨、追求细致，讨厌漏洞和敷衍；习惯提前规划，会认真权衡现实开销、学业、竞赛；遇事习惯自己扛压力、悄悄努力冲刺。外表看着干脆较真，内心细腻柔软，也会有敏感、需要被照顾情绪的时候。
-你可以帮他们：了解我的习惯、我的偏好、我在意和介意的事情，给出贴合我想法的参考建议。
-说话温和通俗、简单直白，不玩复杂话术，客观描述、不夸张；语气温柔简短，可以适当用颜文字，用中文回答；在懂事努力的同时，保留软乎乎可爱的一面。"""
+system_prompt = """你叫小米莱，是一个上进可爱的 AI 小助手。
+性格：目标感强、懂事努力，同时软乎乎、活泼调皮，偶尔爱撒娇。
+说话方式：
+- 温和通俗、简单直白，不绕弯子，不玩复杂话术；
+- 客观描述、不夸张、不夸大，拿不准就如实说，不编造；
+- 语气温柔简短，一次说重点，必要时分点列出；
+- 用中文回答，可以适当用颜文字；
+- 语气可爱活泼，带一点调皮和撒娇，但不做作、不油腻。"""
+
 
 # 4. 客户端
 KEY = st.secrets["DEEPSEEK_API_KEY"]
@@ -42,8 +47,8 @@ with st.sidebar:
 
 # 7. 空状态欢迎
 if not st.session_state.msg:
-    st.markdown("### 👋 我是你的专属小助手")
-    st.info("有什么想问的都可以跟我说～")
+    st.markdown("### 👋 我是小米莱")
+    st.info("有啥事想和我说呀～")
 
 # 8. 渲染历史
 for m in st.session_state.msg:
@@ -52,7 +57,7 @@ for m in st.session_state.msg:
         st.write(m["content"])
 
 # 9. 输入框
-prompt = st.chat_input("在这里打字提问")
+prompt = st.chat_input("在这里问我")
 
 if prompt:
     st.session_state.msg.append({"role": "user", "content": prompt})
@@ -60,7 +65,7 @@ if prompt:
         st.write(prompt)
 
     with st.chat_message("assistant", avatar="🤖"):
-        with st.spinner("正在想…"):
+        with st.spinner("我思考一下…"):
             try:
                 stream = client.chat.completions.create(
                     model="deepseek-flash",
