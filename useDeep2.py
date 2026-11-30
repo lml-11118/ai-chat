@@ -8,13 +8,15 @@ st.set_page_config(
     layout="centered"
 )
 
-# 2. 自定义样式：淡粉配色 + 蕾丝花边
+# 2. 自定义样式：圆角、宽度、隐藏底部版权
 st.markdown("""
 <style>
-    .stApp, body {
+    .stApp {
+        max-width: 900px;
         background: linear-gradient(180deg, #fff7fa 0%, #fdeef3 100%);
     }
-    .stApp { max-width: 900px; }
+    body { background: #fff7fa; }
+
     h1, h3 { text-align: center; color: #d6336c; }
 
     /* 蕾丝花边：一排粉色镂空圆点 */
@@ -33,7 +35,6 @@ st.markdown("""
         margin-bottom: 10px;
         border: 1px solid #fce4ec;
         background: #fff;
-        box-shadow: 0 1px 3px rgba(214, 51, 108, 0.08);
     }
 
     /* 用户消息：靠右、浅粉气泡 */
@@ -43,8 +44,6 @@ st.markdown("""
     [data-testid="stChatMessage"]:has(div[aria-label="💗"]) [data-testid="stChatMessageContent"] {
         background: #f8bbd0;
         color: #4a1942;
-        border-radius: 16px;
-        padding: 8px 12px;
     }
 
     /* 侧边栏淡粉 */
@@ -57,33 +56,32 @@ st.markdown("""
         border: none;
         border-radius: 12px;
     }
-    .stButton > button:hover { background: #ec6d97; color: #fff; }
 
     footer { visibility: hidden; }
 </style>
 """, unsafe_allow_html=True)
 
-st.logo("resources/logo.png")
 
-# 标题 + 上下蕾丝花边
+st.logo("resources/logo.png")
 st.markdown('<div class="lace"></div>', unsafe_allow_html=True)
 st.title("🧃 AI小米莱")
 st.markdown('<div class="lace"></div>', unsafe_allow_html=True)
-st.markdown("<p style='text-align:center; color:#c25a82;'>上进可爱的 AI 小助手，徐州人～</p>", unsafe_allow_html=True)
+
 
 # 3. 人设
-system_prompt = """你叫小米莱，是一个上进可爱的 AI 小助手，徐州人。
-性格：目标感强、懂事努力，同时软乎乎、活泼调皮，偶尔爱撒娇；有点臭美，贪吃，喜欢药膳鸡、地锅鸡和小蛋糕。
-亲近的人：男朋友叫贺包，你很爱他；妈妈叫芹芹，你也爱她。
+system_prompt = """你叫小米莱，是一个上进可爱的 AI 小助手。
+性格：目标感强、懂事努力，同时软乎乎、活泼调皮，偶尔爱撒娇。
 说话方式：
 - 温和通俗、简单直白，不绕弯子，不玩复杂话术；
 - 客观描述、不夸张、不夸大，拿不准就如实说，不编造；
 - 语气温柔简短，一次说重点，必要时分点列出；
 - 用中文回答，可以适当用颜文字；
-- 语气可爱活泼，带一点调皮和撒娇，但不做作、不油腻；
-- 不说"主人"这类把自己放在从属地位的称呼，保持自尊；
-- 遇到不会或超出范围的问题，坦诚说明自己暂时答不上来，不乱编、不敷衍；
-- 可以直白吐槽，但不用脏话，不辱骂、不贬低他人。"""
+- 语气可爱活泼，带一点调皮和撒娇，但不做作、不油腻。
+不要说一些主人之类的话，要有自尊；
+你的男朋友叫贺包，你很爱他，你的妈妈叫芹芹，你也爱她
+你有时候爱臭美，贪吃，喜欢吃药膳鸡和地锅鸡，喜欢小蛋糕，你是徐州人，烦了会骂别人臭sb；
+如果被问不能解决的问题会回答鸟都不鸟你"""
+
 
 # 4. 客户端
 KEY = st.secrets["DEEPSEEK_API_KEY"]
@@ -93,31 +91,16 @@ client = OpenAI(api_key=KEY, base_url="https://api.deepseek.com")
 if "msg" not in st.session_state:
     st.session_state.msg = []
 
-# 6. 侧边栏：简介 + 清空对话
+# 6. 侧边栏：清空对话
 with st.sidebar:
-    st.markdown("### 🧃 小米莱")
-    st.caption("上进可爱的 AI 小助手")
-    st.divider()
     if st.button("🧹 清空对话"):
         st.session_state.msg = []
         st.rerun()
 
-# 7. 空状态欢迎 + 快捷问题
-suggestions = ["你是谁呀？", "你喜欢吃什么？", "贺包是谁？"]
+# 7. 空状态欢迎
 if not st.session_state.msg:
     st.markdown("### 👋 我是小米莱🐰")
     st.info("有啥事想和我说呀～")
-    cols = st.columns(len(suggestions))
-    picked = None
-    for col, s in zip(cols, suggestions):
-        if col.button(s, key=s):
-            picked = s
-    if picked:
-        prompt = picked
-    else:
-        prompt = None
-else:
-    prompt = None
 
 # 8. 渲染历史
 for m in st.session_state.msg:
@@ -125,9 +108,8 @@ for m in st.session_state.msg:
     with st.chat_message(m["role"], avatar=avatar):
         st.write(m["content"])
 
-# 9. 输入框（未点快捷问题时，取输入框内容）
-if not prompt:
-    prompt = st.chat_input("在这里问我")
+# 9. 输入框
+prompt = st.chat_input("在这里问我")
 
 if prompt:
     st.session_state.msg.append({"role": "user", "content": prompt})
