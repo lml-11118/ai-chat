@@ -1,3 +1,6 @@
+import json
+import os
+import time
 import streamlit as st
 from openai import OpenAI
 
@@ -83,45 +86,134 @@ system_prompt = """你叫小米莱，是一个上进可爱的 AI 小助手。
 如果被问不能解决的问题会回答鸟都不鸟你"""
 
 
-# 4. 客户端
+# 4. 历史记录文件（多段会话持久化）
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "chat_history.json")
+
+
+def load_chats():
+    """从 JSON 文件读取所有历史会话；文件损坏或不存在时返回空结构。"""
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and "chats" in data:
+                return data
+        except Exception:
+            pass
+    return {"current": None, "chats": []}
+
+
+def save_chats():
+    """把当前会话结构写回 JSON 文件。"""
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(st.session_state.data, f, ensure_ascii=False, indent=2)
+
+
+def new_chat():
+    """新建一段空对话，并把它设为当前会话。"""
+    chat = {"id": str(int(time.time())), "title": "新对话", "messages": []}
+    st.session_state.data["chats"].append(chat)
+    st.session_state.data["current"] = chat["id"]
+    save_chats()
+
+
+def current_chat():
+    """取出当前会话对象；找不到就返回 None。"""
+    for c in st.session_state.data["chats"]:
+        if c["id"] == st.session_state.data["current"]:
+            return c
+    return None
+
+
+# 首次进入：从文件加载历史
+if "data" not in st.session_state:
+    st.session_state.data = load_chats()
+
+# 没有任何会话时，自动建一段
+if not st.session_state.data["chats"]:
+    new_chat()
+
+
+# 5. 客户端
 KEY = st.secrets["DEEPSEEK_API_KEY"]
 client = OpenAI(api_key=KEY, base_url="https://api.deepseek.com")
 
-# 5. 聊天记录容器
-if "msg" not in st.session_state:
-    st.session_state.msg = []
 
-# 6. 侧边栏：清空对话
+# 6. 侧边栏：新建对话 + 历史会话切换
 with st.sidebar:
-    if st.button("🧹 清空对话"):
-        st.session_state.msg = []
+    st.subheader("💬 我的对话")
+
+    if st.button("✨ 新建对话"):
+        new_chat()
         st.rerun()
 
-# 7. 空状态欢迎
-if not st.session_state.msg:
+    st.divider()
+
+    # 列出所有历史会话，点击切换
+    for c in st.session_state.data["chats"]:
+        mark = "🔘 " if c["id"] == st.session_state.data["current"] else "⚪ "
+        if st.button(mark + c["title"], key=c["id"], use_container_width=True):
+            st.session_state.data["current"] = c["id"]
+            save_chats()
+            st.rerun()
+
+    st.divider()
+
+    if st.button("🗑️ 删除当前对话"):
+        cur = current_chat()
+        if cur:
+            st.session_state.data["chats"] = [
+                c for c in st.session_state.data["chats"] if c["id"] != cur["id"]
+            ]
+            if not st.session_state.data["chats"]:
+                new_chat()
+            else:
+                st.session_state.data["current"] = st.session_state.data["chats"][-1]["id"]
+                save_chats()
+            st.rerun()
+
+
+# 7. 当前会话
+cur = current_chat()
+if cur is None:
+    new_chat()
+    cur = current_chat()
+
+messages = cur["messages"]
+
+# 空状态欢迎
+if not messages:
     st.markdown("### 👋 我是小米莱🐰")
     st.info("有啥事想和我说呀～")
 
-# 8. 渲染历史
-for m in st.session_state.msg:
+# 8. 渲染当前会话历史
+for m in messages:
     avatar = "💗" if m["role"] == "user" else "🐰"
     with st.chat_message(m["role"], avatar=avatar):
         st.write(m["content"])
+
 
 # 9. 输入框
 prompt = st.chat_input("在这里问我")
 
 if prompt:
-    st.session_state.msg.append({"role": "user", "content": prompt})
+    # 用户消息落盘
+    messages.append({"role": "user", "content": prompt})
+    # 用第一条用户消息作为会话标题，方便侧边栏区分
+    if cur["title"] == "新对话" and messages:
+        cur["title"] = prompt[:12]
+    save_chats()
+
     with st.chat_message("user", avatar="💗"):
         st.write(prompt)
 
+    answer = ""
     with st.chat_message("assistant", avatar="🐰"):
         with st.spinner("我思考一下…"):
             try:
                 stream = client.chat.completions.create(
-                    model="deepseek-flash",
-                    messages=[{"role": "system", "content": system_prompt}] + st.session_state.msg,
+                    model="deepseek-v4-flash",
+                    messages=[{"role": "system", "content": system_prompt}] + messages,
                     stream=True
                 )
 
@@ -135,7 +227,9 @@ if prompt:
 
                 answer = st.write_stream(gen)
             except Exception as e:
-                answer = f"出错了：{e}"
-                st.error(answer)
+                st.error(f"出错了：{e}")
 
-    st.session_state.msg.append({"role": "assistant", "content": answer})
+    # AI 回复落盘（出错则不写入空回复）
+    if answer:
+        messages.append({"role": "assistant", "content": answer})
+        save_chats()
