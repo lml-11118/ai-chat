@@ -93,6 +93,11 @@ THEMES = {
     "樱花粉": {"bg": "linear-gradient(180deg,#fff7fa 0%,#fdeef3 100%)", "side": "#fff0f5"},
     "奶芋紫": {"bg": "linear-gradient(180deg,#f7f3ff 0%,#ece4ff 100%)", "side": "#f1ebff"},
     "薄荷绿": {"bg": "linear-gradient(180deg,#f2fbf6 0%,#e2f5ea 100%)", "side": "#eafbef"},
+    "天空蓝": {"bg": "linear-gradient(180deg,#f3f9ff 0%,#e0efff 100%)", "side": "#eaf4ff"},
+    "蜜桃橙": {"bg": "linear-gradient(180deg,#fff7f0 0%,#ffe9da 100%)", "side": "#fff1e6"},
+    "奶油黄": {"bg": "linear-gradient(180deg,#fffdf3 0%,#fff3d6 100%)", "side": "#fff8e6"},
+    "雾霾灰": {"bg": "linear-gradient(180deg,#f7f8fa 0%,#eceff3 100%)", "side": "#f0f2f5"},
+    "暗夜黑": {"bg": "linear-gradient(180deg,#1e1f26 0%,#14151a 100%)", "side": "#26272f"},
 }
 
 
@@ -136,9 +141,14 @@ def current_chat():
 
 
 def build_messages(cur, with_history):
-    """组装发给模型的消息：系统人设 + 是否带历史。"""
+    """组装发给模型的消息：系统人设（含自定义昵称/性格）+ 是否带历史。"""
     profile_name = st.session_state.get("profile", "小米莱")
-    msgs = [{"role": "system", "content": PROFILES[profile_name]}]
+    base = PROFILES[profile_name]
+    nick = st.session_state.get("nick_name", "小米莱").strip()
+    nature = st.session_state.get("nature", "").strip()
+    # 在预设人设基础上，叠加用户自定义的昵称与性格
+    custom = f"\n补充设定：你的名字叫{nick}；性格特点：{nature}。"
+    msgs = [{"role": "system", "content": base + custom}]
     if with_history:
         msgs += cur["messages"]
     return msgs
@@ -158,6 +168,8 @@ st.session_state.setdefault("max_tokens", 1000)
 st.session_state.setdefault("with_history", True)
 st.session_state.setdefault("theme", "樱花粉")
 st.session_state.setdefault("stop", False)
+st.session_state.setdefault("nick_name", "小米莱")
+st.session_state.setdefault("nature", "上进可爱、软乎乎、活泼调皮，偶尔爱撒娇")
 
 
 # 5. 客户端
@@ -236,6 +248,17 @@ with st.sidebar:
     st.subheader("🎀 偏好设置")
 
     st.session_state.profile = st.selectbox("角色人设", list(PROFILES.keys()), index=0)
+
+    # 自定义机器人信息：默认保留小米莱，可手动改
+    st.session_state.nick_name = st.text_input("机器人昵称", value=st.session_state.nick_name)
+    st.session_state.nature = st.text_input("机器人性格", value=st.session_state.nature)
+
+    if st.button("♻️ 恢复默认人设"):
+        st.session_state.profile = "小米莱"
+        st.session_state.nick_name = "小米莱"
+        st.session_state.nature = "上进可爱、软乎乎、活泼调皮，偶尔爱撒娇"
+        st.rerun()
+
     st.session_state.model = st.selectbox("模型", list(MODELS.keys()), index=0)
     st.session_state.temperature = st.slider("创意度 (temperature)", 0.0, 1.5, 0.8, 0.1)
     st.session_state.max_tokens = st.slider("回复长度上限", 200, 4000, 1000, 100)
@@ -245,11 +268,23 @@ with st.sidebar:
 
 # 应用主题
 theme = THEMES[st.session_state.theme]
+dark_css = ""
+if st.session_state.theme == "暗夜黑":
+    dark_css = """
+        [data-testid="stChatMessage"] { background: #2a2b33; border-color: #3a3b44; }
+        [data-testid="stChatMessageContent"] { color: #eee; }
+        [data-testid="stChatMessage"]:has(div[aria-label="💗"]) [data-testid="stChatMessageContent"] {
+            background: #4a3b55; color: #fff;
+        }
+        h1, h3, .msg-time { color: #f5b8cf; }
+        .stTextInput input, .stSelectbox div, .stSlider { color: #eee; }
+    """
 st.markdown(
     f"""
     <style>
         .stApp {{ background: {theme['bg']}; }}
         [data-testid="stSidebar"] {{ background: {theme['side']}; }}
+        {dark_css}
     </style>
     """,
     unsafe_allow_html=True
@@ -291,9 +326,14 @@ def copy_text(t):
     st.toast("已复制内容（可在下方文本框查看）", icon="📋")
 
 
+def ai_avatar():
+    """AI 头像：Streamlit 的 avatar 只接受 emoji 或图片路径，不能用汉字，这里统一用兔子 emoji。"""
+    return "🐰"
+
+
 # 8. 渲染历史（带时间、复制、删除、重生成）
 for idx, m in enumerate(messages):
-    avatar = "💗" if m["role"] == "user" else "🐰"
+    avatar = "💗" if m["role"] == "user" else ai_avatar()
     with st.chat_message(m["role"], avatar=avatar):
         st.write(m["content"])
         if m.get("time"):
@@ -341,7 +381,7 @@ def chat_stream(history_messages):
 def request_answer(base_messages):
     """流式获取一次回复，返回完整文本。"""
     st.session_state.stop = False
-    with st.chat_message("assistant", avatar="🐰"):
+    with st.chat_message("assistant", avatar=ai_avatar()):
         with st.spinner("我思考一下…"):
             try:
                 answer = st.write_stream(chat_stream(base_messages))
